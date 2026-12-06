@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.linkplay import LinkPlayError
 from app.media import media_base_url, playlist_url
-from app.models import ConfigUpdate, MqttCredentialUpdate, TrackStatus, public_config
+from app.models import ConfigUpdate, MqttCredentialUpdate, RaspberryCredentialUpdate, TrackStatus, public_config
 from app.playback import PlaybackError
 from app.runtime import Runtime
 from app.settings import redact_object, redact_text
@@ -122,6 +122,24 @@ async def save_mqtt_credentials(payload: MqttCredentialUpdate, request: Request)
         raise translate_error(exc) from exc
 
 
+@router.put("/raspberry/credentials")
+async def save_raspberry_credentials(payload: RaspberryCredentialUpdate, request: Request) -> dict[str, Any]:
+    try:
+        runtime = runtime_from(request)
+        config = runtime.config.model_copy(deep=True)
+        if payload.clear:
+            config.raspberry.control_token = ""
+        if payload.control_token is not None:
+            config.raspberry.control_token = payload.control_token
+        runtime.apply_config(config)
+        return {
+            "saved": True,
+            "raspberry": {"control_token_configured": bool(config.raspberry.control_token)},
+        }
+    except Exception as exc:
+        raise translate_error(exc) from exc
+
+
 @router.get("/library")
 async def library(request: Request, query: str = Query(default="", max_length=200), status: str | None = Query(default=None, max_length=32)) -> dict[str, Any]:
     if status and status not in {item.value for item in TrackStatus}:
@@ -135,6 +153,7 @@ async def sync_now(request: Request) -> dict[str, Any]:
     try:
         runtime = runtime_from(request)
         task = runtime.sync.start(reason="manual")
+        runtime.attach_sync_followup(task)
         return {"accepted": True, "status": "running", "task": task.get_name()}
     except Exception as exc:
         raise translate_error(exc) from exc
@@ -158,6 +177,7 @@ async def reprocess(request: Request) -> dict[str, Any]:
     try:
         runtime = runtime_from(request)
         task = runtime.sync.start(reason="reprocess")
+        runtime.attach_sync_followup(task)
         return {"accepted": True, "status": "running", "task": task.get_name(), "note": "faixas prontas serão processadas a partir do cache local"}
     except Exception as exc:
         raise translate_error(exc) from exc

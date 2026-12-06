@@ -10,7 +10,7 @@ O player usa:
 - saída ALSA padrão configurada para o conector P2;
 - agente Python sem dependências externas para baixar a biblioteca do App Home Assistant e expor estado/controles locais.
 
-Quando uma sessão AirPlay 2 começa, o agente pausa o player local para evitar disputa pelo dispositivo ALSA. Ao encerrar a sessão, a playlist local é retomada dentro da janela 05:30–21:30 em America/Sao_Paulo.
+O modo padrão é `home_assistant`: a Pi não inicia a playlist por horário e aguarda o switch/botões publicados pelo Home Assistant via MQTT. Quando uma sessão AirPlay 2 começa, o agente pausa o player local para evitar disputa pelo dispositivo ALSA. Ao encerrar a sessão, a reprodução só é retomada automaticamente se o modo opcional `local_schedule` estiver habilitado.
 
 ## Imagem e segurança
 
@@ -21,6 +21,8 @@ O Raspberry Pi OS Trixie atual usa cloud-init no primeiro boot. O build grava me
 O instalador também instala e habilita OpenSSH para diagnóstico na LAN. A porta 22 não é exposta pela Internet; restrinja-a no roteador/firewall se a rede tiver outros usuários.
 
 O Raspberry usa o watchdog de hardware já fornecido pelo systemd e instala um watchdog de conectividade separado. Quando a URL do servidor/playlist estiver configurada, ele testa essa URL a cada cinco minutos; somente após seis falhas consecutivas (aproximadamente 30 minutos) solicita reboot, com intervalo mínimo de seis horas entre reboots automáticos. Se a URL ainda estiver vazia, nenhuma reinicialização é provocada por conectividade. Um timer independente reinicia o equipamento diariamente às 03:00 em `America/Sao_Paulo`.
+
+O player local não precisa de uma conexão MQTT própria: o App Home Assistant publica as entidades MQTT Discovery e faz a ponte autenticada para a API HTTP da Pi. Depois de mostrar a URL privada da playlist no App, configure a Pi em modo inicial e informe o token de controle na seção **Player Áudio lavabo** do App. A partir daí, `switch.turn_on` inicia a fila, os botões comandam o mpv e o botão de sincronização atualiza a biblioteca local.
 
 O build-image.ps1 recebe as senhas somente por parâmetros locais e escreve os segredos dentro do artefato ignorado em raspberry/artifacts/. Eles não aparecem no código, nos logs de build, nos testes nem no GitHub.
 

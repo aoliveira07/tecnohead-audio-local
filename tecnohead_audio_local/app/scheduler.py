@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timedelta
+from typing import Callable
 from zoneinfo import ZoneInfo
 
 from app.models import AppConfig, parse_hhmm
@@ -35,10 +36,11 @@ def next_sync_at(moment: datetime, config: AppConfig) -> datetime | None:
 
 
 class SyncScheduler:
-    def __init__(self, config: AppConfig, sync_service: SyncService, events: EventLog):
+    def __init__(self, config: AppConfig, sync_service: SyncService, events: EventLog, on_finished: Callable[[asyncio.Task[object]], None] | None = None):
         self.config = config
         self.sync_service = sync_service
         self.events = events
+        self.on_finished = on_finished
         self.stop_event = asyncio.Event()
         self.last_trigger_key: str | None = None
 
@@ -59,6 +61,8 @@ class SyncScheduler:
         try:
             task = self.sync_service.start(reason="scheduled")
             task.add_done_callback(self._consume_task)
+            if self.on_finished:
+                task.add_done_callback(self.on_finished)
             self.events.append("sync_scheduled", "sincronização agendada disparada", at=utc_now())
             return True
         except SyncBusyError:

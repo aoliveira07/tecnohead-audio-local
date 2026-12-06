@@ -36,7 +36,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
-VERSION = "0.1.0"
+VERSION = "0.2.15"
 LOGGER = logging.getLogger("tecnohead_player")
 TOKEN_KEYS = {"token", "access_token", "secret", "password", "auth"}
 SAFE_EXTENSIONS = {".mp3", ".m4a", ".ogg", ".opus", ".flac", ".wav", ".aac"}
@@ -105,7 +105,8 @@ class PlayerConfig:
     mpv_log: str = "/var/log/tecnohead-audio-player/mpv.log"
     audio_device: str = "auto"
     volume_percent: int = 60
-    autoplay: bool = True
+    autoplay: bool = False
+    control_mode: str = "home_assistant"
     window_start: str = "05:30"
     window_end: str = "21:30"
     timezone: str = "America/Sao_Paulo"
@@ -139,6 +140,8 @@ class PlayerConfig:
             raise ValueError("porta HTTP inválida")
         if not 0 <= self.volume_percent <= 100:
             raise ValueError("volume inválido")
+        if self.control_mode not in {"home_assistant", "local_schedule"}:
+            raise ValueError("modo de controle inválido")
         if not 1 <= self.sync_interval_minutes <= 7 * 24 * 60:
             raise ValueError("intervalo de sincronização inválido")
         ZoneInfo(self.timezone)
@@ -427,7 +430,7 @@ class Agent:
             self._playlist_from_manifest()
             self.sync_state.status = "completed" if self.sync_state.failed == 0 else "completed_with_errors"
             self.sync_state.error = None if self.sync_state.failed == 0 else "uma ou mais faixas não foram baixadas"
-            if self.config.autoplay and not self.airplay_active and self._in_window():
+            if self.config.control_mode == "local_schedule" and self.config.autoplay and not self.airplay_active and self._in_window():
                 self.mpv.start()
         except (HTTPError, URLError, OSError, UnicodeError, ValueError) as exc:
             self.sync_state.status = "failed"
@@ -444,6 +447,9 @@ class Agent:
                 "airplay_active": self.airplay_active,
                 "window_open": self._in_window(),
                 "local_player_running": self.mpv.running(),
+                "control_mode": self.config.control_mode,
+                "volume_percent": self.config.volume_percent,
+                "current_track": None,
                 "tracks": len(self.manifest),
                 "ready_tracks": sum(1 for item in self.manifest if item.get("status") == "ready" and Path(str(item.get("file", ""))).is_file()),
                 "sync": self.sync_state.__dict__.copy(),
@@ -456,6 +462,7 @@ class Agent:
             "source_token",
             "volume_percent",
             "autoplay",
+            "control_mode",
             "window_start",
             "window_end",
             "sync_interval_minutes",
@@ -471,7 +478,7 @@ class Agent:
         self.airplay_active = active
         if active:
             self.mpv.stop()
-        elif self.config.autoplay and self._in_window():
+        elif self.config.control_mode == "local_schedule" and self.config.autoplay and self._in_window():
             self.mpv.start()
 
     def run_scheduler(self) -> None:
@@ -484,7 +491,7 @@ class Agent:
             if self.config.source_playlist_url and now - last_sync >= self.config.sync_interval_minutes * 60:
                 if self.sync_now():
                     last_sync = now
-            if self.airplay_active:
+            if self.airplay_active or self.config.control_mode != "local_schedule":
                 continue
             if self._in_window() and self.config.autoplay and self.playlist_path.exists():
                 if not self.mpv.running():

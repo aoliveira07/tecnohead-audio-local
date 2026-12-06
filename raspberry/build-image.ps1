@@ -105,7 +105,8 @@ with lzma.open(source, "rb") as input_file, destination.open("wb") as output_fil
         mpv_log = '/var/log/tecnohead-audio-player/mpv.log'
         audio_device = 'auto'
         volume_percent = 60
-        autoplay = $true
+        autoplay = $false
+        control_mode = 'home_assistant'
         window_start = '05:30'
         window_end = '21:30'
         timezone = $Timezone

@@ -211,6 +211,22 @@ class MediaConfig(BaseModel):
     _validate_base_url = field_validator("base_url")(validate_base_url)
 
 
+class RaspberryConfig(BaseModel):
+    """Connection details for the optional local Raspberry player bridge."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    name: str = Field(default="Áudio lavabo", min_length=1, max_length=80)
+    host: str = "192.168.0.135"
+    port: int = Field(default=8765, ge=1, le=65_535)
+    control_token: str = Field(default="", max_length=512)
+    timeout_seconds: float = Field(default=5.0, gt=0, le=30)
+    state_poll_seconds: int = Field(default=15, ge=5, le=300)
+
+    _validate_host = field_validator("host")(validate_host)
+
+
 MQTT_TOPIC_RE = re.compile(r"^[A-Za-z0-9_./-]{1,200}$")
 
 
@@ -249,6 +265,7 @@ class AppConfig(BaseModel):
     normalization: NormalizationConfig = Field(default_factory=NormalizationConfig)
     linkplay: LinkPlayConfig = Field(default_factory=LinkPlayConfig)
     media: MediaConfig = Field(default_factory=MediaConfig)
+    raspberry: RaspberryConfig = Field(default_factory=RaspberryConfig)
     mqtt: MqttConfig = Field(default_factory=MqttConfig)
     devices: list[DeviceConfig] = Field(
         default_factory=lambda: [
@@ -304,6 +321,19 @@ class PublicMediaConfig(BaseModel):
     _validate_base_url = field_validator("base_url")(validate_base_url)
 
 
+class PublicRaspberryConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    name: str = Field(default="Áudio lavabo", min_length=1, max_length=80)
+    host: str = "192.168.0.135"
+    port: int = Field(default=8765, ge=1, le=65_535)
+    timeout_seconds: float = Field(default=5.0, gt=0, le=30)
+    state_poll_seconds: int = Field(default=15, ge=5, le=300)
+
+    _validate_host = field_validator("host")(validate_host)
+
+
 class PublicMqttConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -331,6 +361,7 @@ class ConfigUpdate(BaseModel):
     normalization: NormalizationConfig
     linkplay: LinkPlayConfig
     media: PublicMediaConfig
+    raspberry: PublicRaspberryConfig
     mqtt: PublicMqttConfig
     devices: list[DeviceConfig] = Field(min_length=1, max_length=8)
 
@@ -344,6 +375,23 @@ class MqttCredentialUpdate(BaseModel):
     clear: bool = False
 
     @field_validator("mqtt_password")
+    @classmethod
+    def blank_values_preserve_existing(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+
+class RaspberryCredentialUpdate(BaseModel):
+    """Write-only control token for the local Raspberry player."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    control_token: str | None = Field(default=None, max_length=512)
+    clear: bool = False
+
+    @field_validator("control_token")
     @classmethod
     def blank_values_preserve_existing(cls, value: str | None) -> str | None:
         if value is None:
@@ -421,6 +469,15 @@ def public_config(config: AppConfig) -> dict[str, Any]:
         "password_configured": bool(config.mqtt.password),
     }
     data["media"] = {"base_url": config.media.base_url, "port": config.media.port, "stream_token_configured": True}
+    data["raspberry"] = {
+        "enabled": config.raspberry.enabled,
+        "name": config.raspberry.name,
+        "host": config.raspberry.host,
+        "port": config.raspberry.port,
+        "timeout_seconds": config.raspberry.timeout_seconds,
+        "state_poll_seconds": config.raspberry.state_poll_seconds,
+        "control_token_configured": bool(config.raspberry.control_token),
+    }
     return data
 
 

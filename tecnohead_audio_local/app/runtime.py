@@ -11,6 +11,7 @@ from app.loudness import LoudnessProcessor
 from app.models import AppConfig, ConfigUpdate, Track
 from app.mqtt import MqttService
 from app.playback import PlaybackSupervisor
+from app.raspberry import RaspberryClient
 from app.scheduler import SyncScheduler
 from app.settings import AppPaths, ConfigStore, EventLog, StateStore, public_config
 from app.sync_service import SpotDLAdapter, SyncService
@@ -30,8 +31,9 @@ class Runtime:
         self.linkplay = LinkPlayClient(self.config)
         self.sync = SyncService(self.config, self.paths, self.library, self.loudness, self.state_store, self.events, SpotDLAdapter(self.paths))
         self.playback = PlaybackSupervisor(self.config, self.paths, self.library, self.linkplay, self.state_store, self.events)
-        self.scheduler = SyncScheduler(self.config, self.sync, self.events)
-        self.mqtt = MqttService(self.config, self.events, self._request_sync_from_mqtt)
+        self.scheduler = SyncScheduler(self.config, self.sync, self.events, self._after_sync)
+        self.raspberry = RaspberryClient(self.config, self.events)
+        self.mqtt = MqttService(self.config, self.events, self._request_sync_from_mqtt, raspberry=self.raspberry)
         self.diagnostics_service = DiagnosticsService(self.config, self.paths, self.library, self.loudness, self.linkplay, self.sync, self.state_store, self.events, self.mqtt)
         self._tasks: list[asyncio.Task[Any]] = []
         self.started = False
@@ -67,6 +69,7 @@ class Runtime:
         self.sync.update_config(self.config)
         self.playback.update_config(self.config)
         self.scheduler.update_config(self.config)
+        self.raspberry.update_config(self.config)
         self.diagnostics_service.update_config(self.config)
         self.mqtt.update_config(self.config)
         if topology_changed:
@@ -112,8 +115,10 @@ class Runtime:
         current = self.config
         data = current.model_dump(mode="json")
         public_data = payload.model_dump(mode="json")
-        data.update({key: value for key, value in public_data.items() if key != "media"})
+        data.update({key: value for key, value in public_data.items() if key not in {"media", "raspberry"}})
         data["media"] = {**data.get("media", {}), **public_data["media"]}
+        data["raspberry"] = {**data.get("raspberry", {}), **public_data["raspberry"]}
+        data["raspberry"].pop("control_token_configured", None)
         data["mqtt"] = {**data.get("mqtt", {}), **public_data["mqtt"], "password": current.mqtt.password}
         # The Supervisor publishes the dedicated media-only port from the
         # manifest. Keep it fixed; only the LAN base URL is user-configurable.
@@ -131,10 +136,18 @@ class Runtime:
         self.events.append("sync_mqtt", "sincronização iniciada pelo botão MQTT")
         task.add_done_callback(self._finish_mqtt_sync)
 
-    def _finish_mqtt_sync(self, task: asyncio.Task[Any]) -> None:
+    def attach_sync_followup(self, task: asyncio.Task[Any]) -> None:
+        task.add_done_callback(self._after_sync)
+
+    def _after_sync(self, task: asyncio.Task[Any]) -> None:
         try:
             task.result()
         except Exception:
-            pass
+            return
+        if self.sync.current_state().status in {"completed", "completed_with_errors"}:
+            self.mqtt.sync_raspberry()
+
+    def _finish_mqtt_sync(self, task: asyncio.Task[Any]) -> None:
+        self._after_sync(task)
         self.mqtt.publish_sync_status(self.sync.current_state().status)
 

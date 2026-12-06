@@ -111,3 +111,21 @@ async def test_raspberry_source_is_private_and_contains_stream_token(paths, monk
     finally:
         await runtime.stop()
 
+
+@pytest.mark.asyncio
+async def test_raspberry_control_token_is_write_only(paths, monkeypatch):
+    monkeypatch.setenv("APP_DISABLE_BACKGROUND", "1")
+    runtime = Runtime(paths)
+    app.state.runtime = runtime
+    await runtime.start()
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver/") as client:
+            response = await client.put("/api/raspberry/credentials", json={"control_token": "private-control-token"})
+            assert response.status_code == 200
+            assert response.json()["raspberry"]["control_token_configured"] is True
+            config_response = await client.get("/api/config")
+        assert "private-control-token" not in config_response.text
+        assert config_response.json()["raspberry"]["control_token_configured"] is True
+    finally:
+        await runtime.stop()
+

@@ -180,6 +180,7 @@ class ConfigStore:
         data.setdefault("normalization", {})
         data.setdefault("linkplay", {})
         data.setdefault("media", {})
+        data.setdefault("raspberry", {})
         data.setdefault("mqtt", {})
         default_devices = AppConfig().model_dump(mode="json")["devices"]
         data.setdefault("devices", default_devices)

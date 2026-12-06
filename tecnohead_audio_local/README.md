@@ -12,3 +12,9 @@ O App aceita de 1 a 8 dispositivos LinkPlay habilitados. O modo **Individual** (
 
 O botão **Adicionar AudioCast** permite cadastrar outras zonas. Cada nova zona começa desabilitada, sem qualquer tentativa de conexão, até que um host válido seja informado e a configuração seja salva.
 
+## Player Raspberry no Home Assistant
+
+Na aba **Configurações → Player Áudio lavabo**, informe o IP da Pi e o token de controle mostrado pela página local do Raspberry. Com MQTT habilitado, o App publica um dispositivo Discovery agrupado com switch da playlist, botões de reprodução, volume e sensores de estado/faixa/sincronização. O comando enviado pelo Home Assistant é convertido pela ponte do App em uma chamada HTTP autenticada para a Pi.
+
+O MQTT nativo do Home Assistant não fornece uma plataforma `media_player`; por isso o dispositivo é composto por entidades nativas agrupadas no mesmo dispositivo, sem HACS. Isso permite automações como `switch.turn_on` para iniciar a playlist no modo festa e `button.press` para sincronizar ou controlar a fila. A sincronização disparada pelo botão principal do App atualiza a biblioteca do Home Assistant e, ao concluir, solicita também a atualização da biblioteca local da Pi.
+

@@ -94,6 +94,15 @@
     const mqttState = $("#mqtt-state");
     mqttState.textContent = config.mqtt?.enabled === false ? "Desativado" : (config.mqtt?.password_configured ? "Configurado" : "Padrão do HA");
     mqttState.className = `status-pill ${config.mqtt?.enabled === false ? "neutral" : "ok"}`;
+    $("#raspberry-enabled").checked = config.raspberry?.enabled !== false;
+    $("#raspberry-name").value = config.raspberry?.name || "Áudio lavabo";
+    $("#raspberry-host").value = config.raspberry?.host || "192.168.0.135";
+    $("#raspberry-port").value = config.raspberry?.port || 8765;
+    $("#raspberry-token").value = "";
+    $("#clear-raspberry-token").checked = false;
+    const raspberryState = $("#raspberry-state");
+    raspberryState.textContent = config.raspberry?.enabled === false ? "Desativado" : (config.raspberry?.control_token_configured ? "Pronto para MQTT" : "Token pendente");
+    raspberryState.className = `status-pill ${config.raspberry?.enabled === false ? "neutral" : config.raspberry?.control_token_configured ? "ok" : "warning"}`;
     $("#window-start").value = config.playback?.window_start || "05:30";
     $("#window-end").value = config.playback?.window_end || "21:30";
     $("#playback-mode").value = config.playback?.playback_mode || "individual";
@@ -116,7 +125,7 @@
     const current = state.config || {};
     const devices = (current.devices || []).map((device) => ({ ...device, name: $(`.device-name[data-device="${CSS.escape(device.device_id)}"]`).value.trim() || device.name, host: $(`.device-host[data-device="${CSS.escape(device.device_id)}"]`).value.trim(), port: Number($(`.device-port[data-device="${CSS.escape(device.device_id)}"]`).value), volume_percent: Number($(`.device-volume[data-device="${CSS.escape(device.device_id)}"]`).value), enabled: $(`.device-enabled[data-device="${CSS.escape(device.device_id)}"]`).checked }));
     const times = [...document.querySelectorAll("[data-sync-time]")].map((input) => input.value.trim()).filter(Boolean);
-    return { timezone: $("#timezone").value.trim(), playlist_url: $("#playlist-url").value.trim(), sync: { ...current.sync, enabled: $("#sync-enabled").checked, times }, playback: { ...current.playback, playback_mode: $("#playback-mode").value, enabled: $("#playback-enabled").checked, window_start: $("#window-start").value, window_end: $("#window-end").value, volume_percent: Number($("#playback-volume").value), loop: $("#loop-enabled").checked, shuffle: $("#shuffle-enabled").checked }, normalization: { ...current.normalization, enabled: true, target_lufs: Number($("#target-lufs").value), true_peak_db: Number($("#true-peak").value) }, linkplay: current.linkplay, media: { base_url: $("#media-base-url").value.trim(), port: Number($("#media-port").value) }, mqtt: { enabled: $("#mqtt-enabled").checked, host: $("#mqtt-host").value.trim(), port: Number($("#mqtt-port").value), username: $("#mqtt-username").value.trim(), discovery_prefix: $("#mqtt-discovery-prefix").value.trim(), topic_prefix: $("#mqtt-topic-prefix").value.trim() }, devices };
+    return { timezone: $("#timezone").value.trim(), playlist_url: $("#playlist-url").value.trim(), sync: { ...current.sync, enabled: $("#sync-enabled").checked, times }, playback: { ...current.playback, playback_mode: $("#playback-mode").value, enabled: $("#playback-enabled").checked, window_start: $("#window-start").value, window_end: $("#window-end").value, volume_percent: Number($("#playback-volume").value), loop: $("#loop-enabled").checked, shuffle: $("#shuffle-enabled").checked }, normalization: { ...current.normalization, enabled: true, target_lufs: Number($("#target-lufs").value), true_peak_db: Number($("#true-peak").value) }, linkplay: current.linkplay, media: { base_url: $("#media-base-url").value.trim(), port: Number($("#media-port").value) }, raspberry: { enabled: $("#raspberry-enabled").checked, name: $("#raspberry-name").value.trim(), host: $("#raspberry-host").value.trim(), port: Number($("#raspberry-port").value), timeout_seconds: current.raspberry?.timeout_seconds ?? 5, state_poll_seconds: current.raspberry?.state_poll_seconds ?? 15 }, mqtt: { enabled: $("#mqtt-enabled").checked, host: $("#mqtt-host").value.trim(), port: Number($("#mqtt-port").value), username: $("#mqtt-username").value.trim(), discovery_prefix: $("#mqtt-discovery-prefix").value.trim(), topic_prefix: $("#mqtt-topic-prefix").value.trim() }, devices };
   }
 
   function addDevice() {
@@ -141,6 +150,14 @@
     return payload;
   }
 
+  function collectRaspberryCredentials() {
+    const payload = {};
+    const token = $("#raspberry-token").value.trim();
+    if (token) payload.control_token = token;
+    if ($("#clear-raspberry-token").checked) payload.clear = true;
+    return payload;
+  }
+
   async function refresh() {
     try {
       [state.snapshot, state.config, state.library] = await Promise.all([api("state"), api("config"), api(`library?query=${encodeURIComponent($("#library-search")?.value || "")}&status=${encodeURIComponent($("#library-status")?.value || "")}`)]);
@@ -154,6 +171,8 @@
     const result = await api("config", { method: "PUT", body: JSON.stringify(collectConfig()) });
     const credentials = collectMqttCredentials();
     if (Object.keys(credentials).length) await api("mqtt/credentials", { method: "PUT", body: JSON.stringify(credentials) });
+    const raspberryCredentials = collectRaspberryCredentials();
+    if (Object.keys(raspberryCredentials).length) await api("raspberry/credentials", { method: "PUT", body: JSON.stringify(raspberryCredentials) });
     state.config = result;
     $("#settings-message").textContent = "Configurações salvas.";
     if (notify) toast("Configurações salvas.");

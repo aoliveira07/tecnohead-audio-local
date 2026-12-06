@@ -4,7 +4,7 @@ App nativo do Home Assistant OS para manter uma biblioteca de áudio local, norm
 
 ## Estado desta entrega
 
-Versão em desenvolvimento: 0.2.14, adicionando watchdog de conectividade e reboot diário do Raspberry.
+Versão em desenvolvimento: 0.2.15, adicionando controle MQTT do player Raspberry e modo controlado pelo Home Assistant.
 
 O código está publicado em `https://github.com/aoliveira07/tecnohead-audio-local` na branch `main`. A release `v0.2.3` envia uma playlist M3U local ao LinkPlay, usa o modo correto de repetição da fila (sem repetir uma única faixa) e permite que o AudioCast administre a sequência internamente, reduzindo a pausa entre faixas. A interface segue os parâmetros visuais Smart House do `LG_Local-Thing`, com tema azul-petróleo, cards sólidos, foco acessível e ações responsivas. As imagens são publicadas para `linux/amd64` e `linux/arm64`. O App já foi instalado e iniciado no Home Assistant remoto da Padaria; a reprodução audível ainda depende da homologação física dos AudioCast.
 
@@ -16,10 +16,11 @@ O App não altera automações da Padaria Imigrantes e não contém regras de Ad
 - biblioteca em `/media/tecnohead-audio-local/library`, índice e cache em `/data`;
 - FFmpeg `loudnorm` em duas passagens, alvo inicial `-18 LUFS` e `-2 dBTP`, com fallback dinâmico documentado;
 - cliente LinkPlay com timeout/retry, leitura de estado, grupo, volume, loop, play/pause/next/previous e recuperação;
-- janela operacional 05:30–21:30, sem reinício automático fora dela;
+- janela operacional 05:30–21:30 para os AudioCast LinkPlay; o Raspberry inicia em modo controlado pelo Home Assistant, sem auto-play por horário;
 - Ingress administrativo no porto interno 18199 e stream LAN separado, somente mídia, em 18198;
 - logs, diagnósticos, configurações e exportações redigidos;
 - botão `Sincronizar músicas` publicado por MQTT Discovery, com comando `SYNC` e status retido para automações e Alexa;
+- dispositivo MQTT agrupado para o Raspberry Áudio lavabo, com playlist liga/desliga, reproduzir, pausar, parar, próxima, anterior, volume, estado e sincronização;
 - senha opcional do broker MQTT gravada em `/data/config.json` com modo restrito e nunca devolvida em texto; a playlist pública não exige Client ID ou Client Secret do Spotify;
 - imagens `amd64` e `aarch64` publicadas no GHCR.
 
@@ -68,5 +69,6 @@ de imagem para Raspberry Pi 3B+. Ele usa mpv para manter uma fila M3U offline
 com transição contínua e Shairport Sync/NQPTP para AirPlay 2. A imagem é um
 arquivo .img.xz com cloud-init e instalador automático; não é uma ISO. As
 credenciais ficam somente no artefato local e os artefatos ficam ignorados pelo
-Git.
+Git. O App Home Assistant faz a ponte MQTT para os controles do player sem
+exigir HACS.
 
