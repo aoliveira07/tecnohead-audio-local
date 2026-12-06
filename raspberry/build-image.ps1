@@ -179,7 +179,10 @@ chpasswd:
   list:
     - $yamlUserCredential
 ssh_pwauth: true
+packages:
+  - openssh-server
 runcmd:
+  - [ systemctl, enable, --now, ssh.service ]
   - [ bash, /boot/firmware/firstrun.sh ]
 "@
     $metaDataPath = Join-Path $WorkRoot 'meta-data'
