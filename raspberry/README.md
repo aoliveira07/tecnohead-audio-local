@@ -1,0 +1,34 @@
+# Player Raspberry do TecnoHead Áudio Local
+
+Este diretório prepara um Raspberry Pi 3B+ como uma zona local chamada **Áudio lavabo**.
+
+O player usa:
+
+- Raspberry Pi OS Lite 64-bit;
+- mpv com playlist M3U local, gapless-audio e loop da fila;
+- Shairport Sync compilado com AirPlay 2 e NQPTP;
+- saída ALSA padrão configurada para o conector P2;
+- agente Python sem dependências externas para baixar a biblioteca do App Home Assistant e expor estado/controles locais.
+
+Quando uma sessão AirPlay 2 começa, o agente pausa o player local para evitar disputa pelo dispositivo ALSA. Ao encerrar a sessão, a playlist local é retomada dentro da janela 05:30–21:30 em America/Sao_Paulo.
+
+## Imagem e segurança
+
+O artefato final é uma imagem de cartão SD (.img.xz), não uma ISO de CD. O script de primeiro boot instala e compila os componentes AirPlay 2 na própria Pi. Isso torna a imagem reproduzível em Windows e evita publicar binários/segredos no GitHub, mas o primeiro boot precisa de rede e pode levar alguns minutos.
+
+O build-image.ps1 recebe a senha Wi-Fi somente por parâmetro local e escreve a senha dentro do artefato ignorado em raspberry/artifacts/. Ela não aparece no código, nos logs de build, nos testes nem no GitHub.
+
+## Preparação local
+
+Na raiz do repositório, execute:
+
+    Set-Location .\raspberry
+    .\build-image.ps1 -WifiSsid 'NOME_DA_REDE' -WifiPassword (Read-Host 'Senha Wi-Fi' -AsSecureString) -IpAddress '192.168.0.135' -PrefixLength 23 -Gateway '192.168.0.1' -DisplayName 'Áudio lavabo'
+
+O script baixa a imagem oficial e valida SHA-256 antes de montar o bundle. Por segurança, a URL/token da playlist do Home Assistant não é embutida por padrão. Depois que a Pi estiver ligada, a página local do agente mostra o token de controle somente durante a configuração inicial; use-o para enviar a URL administrativa da playlist em POST /api/config.
+
+No App Home Assistant, a URL de origem deve ser a playlist LAN http://<host-do-HA>:18198/playlist.m3u8. A rota administrativa privada /api/raspberry/source fornece a URL completa com o token quando o App estiver atualizado; esse endereço não deve ser publicado nem colocado em documentação.
+
+## Validação física pendente
+
+Sem o cartão gravado em uma Pi 3B+ não é possível comprovar boot, associação ao SSID, endereço 192.168.0.135, descoberta AirPlay no iPhone, saída P2 ou transição sem cortes. Esses itens devem ser registrados depois da primeira ligação com evidência de systemctl, ip addr, aplay -l, curl /health e um teste audível.

@@ -2,6 +2,16 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/
+.pytest_cache/
+
+# Raspberry Pi build outputs and local provisioning material.  These files
+# can contain Wi-Fi credentials, source tokens or downloaded audio.
+raspberry/artifacts/
+raspberry/secrets/
+raspberry/*.img
+raspberry/*.img.xz
+raspberry/**/__pycache__/
+*.pyc
 .mypy_cache/
 .coverage
 htmlcov/

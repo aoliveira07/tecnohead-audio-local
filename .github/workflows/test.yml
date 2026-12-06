@@ -29,11 +29,11 @@ jobs:
           python -m pip install -r requirements.txt pytest pytest-asyncio ruff pip-audit pyyaml
           python -m pip install --no-deps -r requirements-spotdl.txt
       - name: Lint
-        run: ruff check app tests
+        run: ruff check app tests ../raspberry/agent ../raspberry/tools
       - name: Unit and simulated integration tests
         run: pytest -q
       - name: Compile Python sources
-        run: python -m compileall -q app tests tools
+        run: python -m compileall -q app tests tools ../raspberry
       - name: Dependency audit
         run: pip-audit
 

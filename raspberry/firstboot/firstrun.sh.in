@@ -1,0 +1,163 @@
+#!/bin/bash
+set -Eeuo pipefail
+
+LOG_FILE=/var/log/tecnohead-firstboot.log
+exec > >(tee -a "$LOG_FILE") 2>&1
+
+if [[ -f /var/lib/tecnohead-audio-player/firstboot-complete ]]; then
+  exit 0
+fi
+
+WIFI_SSID="$(printf '%s' '@WIFI_SSID_B64@' | base64 -d)"
+WIFI_PASSWORD="$(printf '%s' '@WIFI_PASSWORD_B64@' | base64 -d)"
+STATIC_IP="@STATIC_IP@"
+PREFIX_LENGTH="@PREFIX_LENGTH@"
+GATEWAY="@GATEWAY@"
+HOSTNAME_VALUE="@HOSTNAME@"
+DISPLAY_NAME="$(printf '%s' '@DISPLAY_NAME_B64@' | base64 -d)"
+TIMEZONE_VALUE="@TIMEZONE@"
+AGENT_CONFIG_B64='@AGENT_CONFIG_B64@'
+BUNDLE_ROOT=/tmp/tecnohead-install
+
+mkdir -p /var/lib/tecnohead-audio-player /etc/tecnohead-audio-player /opt/tecnohead-audio-player /var/log/tecnohead-audio-player
+
+set_hostname() {
+  printf '%s\n' "$HOSTNAME_VALUE" > /etc/hostname
+  hostnamectl set-hostname "$HOSTNAME_VALUE" || true
+}
+
+configure_network() {
+  mkdir -p /etc/NetworkManager/system-connections
+  cat > /etc/NetworkManager/system-connections/TecnoHead.nmconnection <<EOF
+[connection]
+id=TecnoHead
+type=wifi
+interface-name=wlan0
+autoconnect=true
+autoconnect-priority=100
+
+[wifi]
+mode=infrastructure
+ssid=$WIFI_SSID
+
+[wifi-security]
+key-mgmt=wpa-psk
+psk=$WIFI_PASSWORD
+
+[ipv4]
+method=manual
+address1=$STATIC_IP/$PREFIX_LENGTH,$GATEWAY
+dns=$GATEWAY;
+
+[ipv6]
+method=disabled
+EOF
+  chmod 600 /etc/NetworkManager/system-connections/TecnoHead.nmconnection
+  if command -v nmcli >/dev/null 2>&1; then
+    nmcli connection reload || true
+    nmcli connection up TecnoHead ifname wlan0 || true
+  fi
+  mkdir -p /etc/wpa_supplicant
+  cat > /etc/wpa_supplicant/wpa_supplicant.conf <<EOF
+ctrl_interface=DIR=/var/run/wpa_supplicant GROUP=netdev
+update_config=1
+country=BR
+
+network={
+    ssid="$WIFI_SSID"
+    psk="$WIFI_PASSWORD"
+}
+EOF
+  chmod 600 /etc/wpa_supplicant/wpa_supplicant.conf
+}
+
+set_timezone() {
+  ln -sf "/usr/share/zoneinfo/$TIMEZONE_VALUE" /etc/localtime
+  printf '%s\n' "$TIMEZONE_VALUE" > /etc/timezone
+  timedatectl set-timezone "$TIMEZONE_VALUE" || true
+}
+
+apt_install() {
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update
+  apt-get install -y --no-install-recommends \
+    alsa-utils avahi-daemon build-essential ca-certificates curl ffmpeg \
+    git jq libasound2-dev libavahi-client-dev libconfig-dev libpopt-dev \
+    libplist-dev libpulse-dev libsndfile1-dev libsoxr-dev libssl-dev \
+    libtool libtool-bin mpv network-manager pkg-config python3 python3-minimal tzdata \
+    autoconf automake
+}
+
+build_nqptp() {
+  rm -rf /usr/src/nqptp
+  git clone --depth 1 --branch 1.2.9 https://github.com/mikebrady/nqptp.git /usr/src/nqptp
+  cd /usr/src/nqptp
+  autoreconf -fi
+  ./configure --prefix=/usr/local
+  make -j"$(nproc)"
+  make install
+}
+
+build_shairport() {
+  rm -rf /usr/src/shairport-sync
+  git clone --depth 1 --branch 5.6.3 https://github.com/mikebrady/shairport-sync.git /usr/src/shairport-sync
+  cd /usr/src/shairport-sync
+  autoreconf -fi
+  ./configure --prefix=/usr/local --sysconfdir=/etc --with-airplay-2 --with-alsa --with-avahi --with-openssl --with-soxr --with-pipe --with-metadata
+  make -j"$(nproc)"
+  make install
+  ldconfig
+}
+
+install_agent() {
+  rm -rf "$BUNDLE_ROOT"
+  mkdir -p "$BUNDLE_ROOT"
+  tar -xzf /boot/firmware/tecnohea.tgz -C "$BUNDLE_ROOT"
+  install -m 0755 "$BUNDLE_ROOT/tecnohead_player.py" /opt/tecnohead-audio-player/tecnohead_player.py
+  printf '%s' "$AGENT_CONFIG_B64" | base64 -d > /etc/tecnohead-audio-player/config.json
+  chmod 600 /etc/tecnohead-audio-player/config.json
+  install -m 0755 "$BUNDLE_ROOT/systemd/tecnohead-airplay-begin" /usr/local/sbin/tecnohead-airplay-begin
+  install -m 0755 "$BUNDLE_ROOT/systemd/tecnohead-airplay-end" /usr/local/sbin/tecnohead-airplay-end
+  sed "s/@DISPLAY_NAME@/$DISPLAY_NAME/g" "$BUNDLE_ROOT/systemd/shairport-sync.conf.in" > /etc/tecnohead-audio-player/shairport-sync.conf
+  install -m 0644 "$BUNDLE_ROOT/systemd/tecnohead-audio-player.service" /etc/systemd/system/tecnohead-audio-player.service
+  install -m 0644 "$BUNDLE_ROOT/systemd/tecnohead-shairport.service" /etc/systemd/system/tecnohead-shairport.service
+  install -m 0644 "$BUNDLE_ROOT/systemd/nqptp.service" /etc/systemd/system/nqptp.service
+  id -u tecnohead >/dev/null 2>&1 || useradd --system --home-dir /var/lib/tecnohead-audio-player --create-home --shell /usr/sbin/nologin tecnohead
+  usermod -a -G audio,video,render tecnohead || true
+  id -u shairport-sync >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin shairport-sync
+  usermod -a -G audio shairport-sync || true
+  chown -R tecnohead:audio /var/lib/tecnohead-audio-player /var/log/tecnohead-audio-player /etc/tecnohead-audio-player
+  chmod 750 /var/lib/tecnohead-audio-player /var/log/tecnohead-audio-player
+  rm -rf "$BUNDLE_ROOT"
+}
+
+configure_p2() {
+  if command -v raspi-config >/dev/null 2>&1; then
+    raspi-config nonint do_audio 1 || true
+  fi
+  if command -v amixer >/dev/null 2>&1; then
+    amixer cset numid=3 1 || true
+  fi
+}
+
+set_hostname
+configure_network
+set_timezone
+apt_install
+systemctl enable --now NetworkManager.service || true
+nmcli connection reload || true
+nmcli connection up TecnoHead ifname wlan0 || true
+build_nqptp
+build_shairport
+install_agent
+configure_p2
+systemctl daemon-reload
+systemctl enable --now avahi-daemon.service
+systemctl enable --now nqptp.service
+systemctl enable --now tecnohead-audio-player.service
+systemctl enable --now tecnohead-shairport.service
+
+touch /var/lib/tecnohead-audio-player/firstboot-complete
+chmod 600 /var/lib/tecnohead-audio-player/firstboot-complete
+rm -f /boot/firmware/firstrun.sh /boot/firmware/tecnohea.tgz
+echo "TecnoHead: instalação concluída; player e AirPlay 2 habilitados para $DISPLAY_NAME"

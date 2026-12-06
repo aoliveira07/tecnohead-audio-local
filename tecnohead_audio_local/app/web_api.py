@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -7,6 +8,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.linkplay import LinkPlayError
+from app.media import media_base_url, playlist_url
 from app.models import ConfigUpdate, MqttCredentialUpdate, TrackStatus, public_config
 from app.playback import PlaybackError
 from app.runtime import Runtime
@@ -63,6 +65,34 @@ async def state(request: Request) -> dict[str, Any]:
 @router.get("/config")
 async def config(request: Request) -> dict[str, Any]:
     return runtime_from(request).public_config()
+
+
+@router.get("/raspberry/source")
+async def raspberry_source(request: Request) -> dict[str, Any]:
+    """Return the private LAN playlist URL for a paired local player.
+
+    This endpoint is intentionally administrative: the stream token is never
+    returned by the public configuration endpoint or diagnostics.  It is
+    exposed only through the authenticated Home Assistant Ingress so the
+    operator can copy it into a Raspberry player during provisioning.
+    """
+
+    runtime = runtime_from(request)
+    if not runtime.config.media.base_url:
+        raise HTTPException(status_code=400, detail="configure a URL base de mídia antes de parear o Raspberry")
+    response = Response(
+        content=json.dumps(
+            {
+                "playlist_url": playlist_url(runtime.config),
+                "media_base_url": media_base_url(runtime.config),
+                "note": "endereço privado; não publique nem registre este token",
+            },
+            ensure_ascii=False,
+        ),
+        media_type="application/json",
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
+    return response
 
 
 @router.put("/config")

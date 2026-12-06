@@ -1,0 +1,21 @@
+general =
+{
+  name = "@DISPLAY_NAME@";
+  interpolation = "soxr";
+  volume_range_db = 30.0;
+};
+
+alsa =
+{
+  output_device = "default";
+  mixer_control_name = "PCM";
+  disable_standby_mode = "yes";
+};
+
+sessioncontrol =
+{
+  run_this_before_play_begins = "/usr/local/sbin/tecnohead-airplay-begin";
+  run_this_after_play_ends = "/usr/local/sbin/tecnohead-airplay-end";
+  wait_for_completion = "yes";
+  active_state_timeout = 10.0;
+};

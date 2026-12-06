@@ -1,0 +1,22 @@
+[Unit]
+Description=TecnoHead Áudio Local — AirPlay 2
+After=nqptp.service network-online.target sound.target
+Wants=network-online.target
+Requires=nqptp.service
+
+[Service]
+Type=simple
+User=shairport-sync
+Group=audio
+SupplementaryGroups=audio
+ExecStart=/usr/local/bin/shairport-sync -c /etc/tecnohead-audio-player/shairport-sync.conf --log-to-syslog
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/run/shairport-sync /var/lib/shairport-sync
+
+[Install]
+WantedBy=multi-user.target

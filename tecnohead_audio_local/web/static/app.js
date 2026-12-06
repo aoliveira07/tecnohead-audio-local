@@ -168,6 +168,15 @@
   function formatBytes(value) { const number = Number(value || 0); if (number < 1024) return `${number} B`; const units = ["KB", "MB", "GB", "TB"]; let size = number / 1024; let unit = units[0]; for (let index = 0; size >= 1024 && index < units.length - 1; index += 1) { size /= 1024; unit = units[index + 1]; } return `${size.toFixed(size >= 10 ? 0 : 1)} ${unit}`; }
   function formatDate(value) { if (!value) return "—"; try { return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(value)); } catch (_) { return value; } }
 
+  async function showRaspberrySource() {
+    try {
+      const result = await api("raspberry/source");
+      $("#raspberry-source-url").value = result.playlist_url || "";
+      await navigator.clipboard?.writeText(result.playlist_url || "");
+      toast("URL privada copiada para o pareamento do Raspberry.");
+    } catch (error) { toast(error.message, true); }
+  }
+
   document.addEventListener("click", (event) => {
     const tab = event.target.closest("[data-tab]"); if (tab) { $$(".tab").forEach((item) => item.classList.toggle("active", item === tab)); $$(".tab-panel").forEach((panel) => panel.classList.toggle("active", panel.id === `tab-${tab.dataset.tab}`)); if (tab.dataset.tab === "diagnostics") runDiagnostics(); if (tab.dataset.tab === "logs") loadLogs(); }
     const action = event.target.closest("[data-action]"); if (action) { if (action.dataset.action === "sync") triggerSync(); if (action.dataset.action === "refresh") refresh(); if (action.dataset.action === "diagnostics") runDiagnostics(); if (action.dataset.action === "logs") loadLogs(); if (action.dataset.action === "group-test") testGroup(); if (action.dataset.action === "add-device") addDevice(); }
@@ -182,6 +191,7 @@
   $("#volume-range").addEventListener("input", (event) => { $("#volume-output").textContent = `${event.target.value}%`; });
   $("#volume-range").addEventListener("change", async (event) => { try { await api("playback/volume", { method: "POST", body: JSON.stringify({ volume_percent: Number(event.target.value) }) }); toast("Volumes por zona confirmados."); } catch (error) { toast(error.message, true); } });
   $("#settings-form").addEventListener("submit", async (event) => { event.preventDefault(); try { await saveSettings(); } catch (error) { $("#settings-message").textContent = error.message; toast(error.message, true); } });
+  $("#raspberry-source-button").addEventListener("click", showRaspberrySource);
   $("#add-sync-time").addEventListener("click", () => { const values = [...document.querySelectorAll("[data-sync-time]")].map((input) => input.value).filter(Boolean); if (values.length >= 8) return toast("A agenda aceita no máximo 8 horários.", true); values.push("18:00"); renderSyncTimes(values); });
   $("#timezone").addEventListener("change", () => { const values = [...document.querySelectorAll("[data-sync-time]")].map((input) => input.value).filter(Boolean); renderSyncTimes(values); });
   refresh();

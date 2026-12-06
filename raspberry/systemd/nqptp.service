@@ -1,0 +1,18 @@
+[Unit]
+Description=Network Time Synchronisation for AirPlay 2
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/nqptp
+Restart=on-failure
+RestartSec=5
+# NQPTP needs exclusive access to UDP ports 319 and 320.
+User=root
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_ADMIN
+NoNewPrivileges=false
+
+[Install]
+WantedBy=multi-user.target

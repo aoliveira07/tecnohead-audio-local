@@ -91,3 +91,23 @@ async def test_media_playlist_endpoint_returns_ready_tracks(paths, monkeypatch):
     finally:
         await runtime.stop()
 
+
+@pytest.mark.asyncio
+async def test_raspberry_source_is_private_and_contains_stream_token(paths, monkeypatch):
+    monkeypatch.setenv("APP_DISABLE_BACKGROUND", "1")
+    runtime = Runtime(paths)
+    runtime.config.media.base_url = "http://192.168.0.50"
+    runtime.config_store.save(runtime.config)
+    app.state.runtime = runtime
+    await runtime.start()
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver/") as client:
+            response = await client.get("/api/raspberry/source")
+        assert response.status_code == 200
+        payload = response.json()
+        assert "playlist.m3u8" in payload["playlist_url"]
+        assert runtime.config.media.stream_token in payload["playlist_url"]
+        assert response.headers["cache-control"] == "no-store"
+    finally:
+        await runtime.stop()
+
