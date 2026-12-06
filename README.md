@@ -4,7 +4,7 @@ App nativo do Home Assistant OS para manter uma biblioteca de áudio local, norm
 
 ## Estado desta entrega
 
-Versão em desenvolvimento: 0.2.9, incluindo o pareamento privado do player Raspberry para a zona Áudio lavabo.
+Versão em desenvolvimento: 0.2.10, corrigindo o provisionamento automático do player Raspberry no Raspberry Pi OS Trixie.
 
 O código está publicado em `https://github.com/aoliveira07/tecnohead-audio-local` na branch `main`. A release `v0.2.3` envia uma playlist M3U local ao LinkPlay, usa o modo correto de repetição da fila (sem repetir uma única faixa) e permite que o AudioCast administre a sequência internamente, reduzindo a pausa entre faixas. A interface segue os parâmetros visuais Smart House do `LG_Local-Thing`, com tema azul-petróleo, cards sólidos, foco acessível e ações responsivas. As imagens são publicadas para `linux/amd64` e `linux/arm64`. O App já foi instalado e iniciado no Home Assistant remoto da Padaria; a reprodução audível ainda depende da homologação física dos AudioCast.
 
@@ -66,6 +66,7 @@ O build multi-arquitetura é feito no GitHub Actions. Sem Docker local, não se 
 O diretório [raspberry](raspberry/README.md) contém o agente local e o preparador
 de imagem para Raspberry Pi 3B+. Ele usa mpv para manter uma fila M3U offline
 com transição contínua e Shairport Sync/NQPTP para AirPlay 2. A imagem é um
-arquivo .img.xz com instalador de primeiro boot; não é uma ISO. A senha Wi-Fi é
-aceita somente pelo script local e os artefatos ficam ignorados pelo Git.
+arquivo .img.xz com cloud-init e instalador automático; não é uma ISO. As
+credenciais ficam somente no artefato local e os artefatos ficam ignorados pelo
+Git.
 

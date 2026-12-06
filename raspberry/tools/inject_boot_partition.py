@@ -117,6 +117,46 @@ class Fat32:
             cluster = self._fat_entry(cluster)
         return None
 
+    def _find_long_entry(self, directory_cluster: int, long_name: str) -> tuple[int, bytes] | None:
+        """Find a directory entry by its long FAT filename.
+
+        Raspberry Pi OS ships cloud-init files whose names are longer than
+        the 8.3 short aliases stored in the directory.  Replacing only the
+        short alias would create a second file instead of updating
+        ``network-config``/``user-data``.  The LFN entries are read here so
+        the writer can safely replace files already present in the image.
+        """
+        cluster = directory_cluster
+        long_parts: list[tuple[int, str]] = []
+        while cluster < 0x0FFFFFF8:
+            content = self._read_cluster(cluster)
+            for offset in range(0, self.cluster_bytes, 32):
+                entry = content[offset : offset + 32]
+                first = entry[0]
+                if first == 0:
+                    return None
+                if first == 0xE5:
+                    long_parts.clear()
+                    continue
+                if entry[11] == 0x0F:
+                    order = entry[0]
+                    chars = bytearray()
+                    for start, length in ((1, 10), (14, 12), (28, 4)):
+                        chars.extend(entry[start : start + length])
+                    decoded = chars.decode("utf-16le", errors="ignore")
+                    decoded = decoded.split("\x00", 1)[0].replace("\uffff", "")
+                    long_parts.append((order & 0x1F, decoded))
+                    continue
+                if long_parts:
+                    name = "".join(part for _, part in sorted(long_parts))
+                    long_parts.clear()
+                    if name == long_name:
+                        return self._cluster_offset(cluster) + offset, entry
+                if first == 0:
+                    return None
+            cluster = self._fat_entry(cluster)
+        return None
+
     def _add_entry(self, directory_cluster: int, short_name: bytes, first_cluster: int, size: int) -> None:
         cluster = directory_cluster
         while True:
@@ -166,7 +206,7 @@ class Fat32:
             directory = self._mkdir(directory, part)
         short = self._short_name(parts[-1])
         first_cluster = self._write_chain(data)
-        found = self._find_entry(directory, short)
+        found = self._find_entry(directory, short) or self._find_long_entry(directory, parts[-1])
         if found:
             position, _ = found
             self.file.seek(position + 20)
@@ -192,19 +232,33 @@ def find_boot_partition(image: Path) -> int:
 
 
 def main() -> int:
-    if len(sys.argv) != 5:
-        raise SystemExit("uso: inject_boot_partition.py IMAGE FIRSTRUN ARCHIVE REPORT")
-    image, firstrun, archive, report = map(Path, sys.argv[1:])
+    if len(sys.argv) == 5:
+        # Backwards-compatible form used by v0.2.9.
+        image, firstrun, archive, report = map(Path, sys.argv[1:])
+        files = [
+            {"path": "firstrun.sh", "source": str(firstrun)},
+            {"path": "tecnohea.tgz", "source": str(archive)},
+        ]
+    elif len(sys.argv) == 4:
+        image, files_json, report = map(Path, sys.argv[1:])
+        files = json.loads(files_json.read_text(encoding="utf-8"))["files"]
+    else:
+        raise SystemExit(
+            "uso: inject_boot_partition.py IMAGE FILES_JSON REPORT "
+            "(ou IMAGE FIRSTRUN ARCHIVE REPORT)"
+        )
     result: dict[str, object] = {"success": False}
     try:
         offset = find_boot_partition(image)
         fat = Fat32(image, offset)
         try:
-            fat.write_file("firstrun.sh", firstrun.read_bytes())
-            fat.write_file("tecnohea.tgz", archive.read_bytes())
+            for item in files:
+                path = str(item["path"])
+                source = Path(str(item["source"]))
+                fat.write_file(path, source.read_bytes())
         finally:
             fat.close()
-        result.update({"success": True, "boot_partition_offset": offset, "files": ["firstrun.sh", "tecnohea.tgz"]})
+        result.update({"success": True, "boot_partition_offset": offset, "files": [str(item["path"]) for item in files]})
     except Exception as exc:
         result.update({"success": False, "error": str(exc)})
     report.parent.mkdir(parents=True, exist_ok=True)

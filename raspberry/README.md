@@ -16,14 +16,18 @@ Quando uma sessão AirPlay 2 começa, o agente pausa o player local para evitar 
 
 O artefato final é uma imagem de cartão SD (.img.xz), não uma ISO de CD. O script de primeiro boot instala e compila os componentes AirPlay 2 na própria Pi. Isso torna a imagem reproduzível em Windows e evita publicar binários/segredos no GitHub, mas o primeiro boot precisa de rede e pode levar alguns minutos.
 
-O build-image.ps1 recebe a senha Wi-Fi somente por parâmetro local e escreve a senha dentro do artefato ignorado em raspberry/artifacts/. Ela não aparece no código, nos logs de build, nos testes nem no GitHub.
+O Raspberry Pi OS Trixie atual usa cloud-init no primeiro boot. O build grava meta-data, network-config e user-data na partição boot, portanto o cartão pode ser gravado e ligado sem passar pelo assistente interativo: a Wi-Fi, o país regulatório, o IP estático e a instalação do player são aplicados automaticamente. O usuário local é tecnohead; se -UserPassword não for informado, a senha de console é a mesma senha Wi-Fi fornecida ao build, para manter a instalação sem interação. Altere-a depois com passwd.
+
+O build-image.ps1 recebe as senhas somente por parâmetros locais e escreve os segredos dentro do artefato ignorado em raspberry/artifacts/. Eles não aparecem no código, nos logs de build, nos testes nem no GitHub.
 
 ## Preparação local
 
 Na raiz do repositório, execute:
 
     Set-Location .\raspberry
-    .\build-image.ps1 -WifiSsid 'NOME_DA_REDE' -WifiPassword (Read-Host 'Senha Wi-Fi' -AsSecureString) -IpAddress '192.168.0.135' -PrefixLength 23 -Gateway '192.168.0.1' -DisplayName 'Áudio lavabo'
+    .\build-image.ps1 -WifiSsid 'NOME_DA_REDE' -WifiPassword (Read-Host 'Senha Wi-Fi' -AsSecureString) -UserPassword (Read-Host 'Senha do usuário' -AsSecureString) -IpAddress '192.168.0.135' -PrefixLength 23 -Gateway '192.168.0.1' -DisplayName 'Áudio lavabo'
+
+Se não quiser informar uma segunda senha, omita -UserPassword: nesse caso o usuário tecnohead usará a senha Wi-Fi.
 
 O script baixa a imagem oficial e valida SHA-256 antes de montar o bundle. Por segurança, a URL/token da playlist do Home Assistant não é embutida por padrão. Depois que a Pi estiver ligada, a página local do agente mostra o token de controle somente durante a configuração inicial; use-o para enviar a URL administrativa da playlist em POST /api/config.
 

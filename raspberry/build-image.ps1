@@ -4,6 +4,7 @@ param(
     [string]$WifiSsid,
     [Parameter(Mandatory = $true)]
     [System.Security.SecureString]$WifiPassword,
+    [System.Security.SecureString]$UserPassword,
     [Parameter(Mandatory = $true)]
     [ipaddress]$IpAddress,
     [ValidateRange(1, 32)]
@@ -39,6 +40,11 @@ function ConvertTo-Base64Utf8 {
     return [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Value))
 }
 
+function ConvertTo-YamlSingleQuoted {
+    param([string]$Value)
+    return [string]::Concat("'", $Value.Replace("'", "''"), "'")
+}
+
 function Replace-Token {
     param([string]$Text, [string]$Token, [string]$Value)
     return $Text.Replace($Token, $Value)
@@ -58,6 +64,14 @@ if (!(Test-Path -LiteralPath $BaseXz)) {
 Assert-Sha256 -Path $BaseXz -Expected $PiOsSha256
 
 $passwordPlain = ConvertFrom-SecureStringPlain $WifiPassword
+$userPasswordPlain = $null
+if ($UserPassword) {
+    $userPasswordPlain = ConvertFrom-SecureStringPlain $UserPassword
+} else {
+    # Keep the image fully unattended when no separate console password is
+    # supplied. The operator can change it later with passwd.
+    $userPasswordPlain = $passwordPlain
+}
 try {
     if (Test-Path -LiteralPath $BaseImg) { Remove-Item -LiteralPath $BaseImg -Force }
     $xzDecompress = @'
@@ -112,6 +126,69 @@ with lzma.open(source, "rb") as input_file, destination.open("wb") as output_fil
     $templatePath = Join-Path $WorkRoot 'firstrun.sh'
     [IO.File]::WriteAllText($templatePath, $template, [Text.UTF8Encoding]::new($false))
 
+    # Raspberry Pi OS Trixie no longer consumes the legacy firstrun.sh
+    # customisation path. Its first boot uses cloud-init and reads these
+    # three files from the FAT boot partition. The password is written only
+    # to the ignored local image workspace, never to the repository or the
+    # public manifest.
+    $yamlSsid = ConvertTo-YamlSingleQuoted $WifiSsid
+    $yamlPassword = ConvertTo-YamlSingleQuoted $passwordPlain
+    $yamlUserCredential = ConvertTo-YamlSingleQuoted ("tecnohead:" + $userPasswordPlain)
+    $yamlHostname = ConvertTo-YamlSingleQuoted $Hostname
+    $yamlTimezone = ConvertTo-YamlSingleQuoted $Timezone
+    $metaData = @"
+instance-id: tecnohead-audio-lavabo
+local-hostname: $yamlHostname
+dsmode: local
+"@
+    $networkConfig = @"
+network:
+  version: 2
+  renderer: NetworkManager
+  wifis:
+    wlan0:
+      dhcp4: false
+      dhcp6: false
+      addresses:
+        - $($IpAddress.IPAddressToString)/$PrefixLength
+      routes:
+        - to: default
+          via: $($Gateway.IPAddressToString)
+      nameservers:
+        addresses:
+          - $($Gateway.IPAddressToString)
+      regulatory-domain: 'BR'
+      access-points:
+        $($yamlSsid):
+          password: $yamlPassword
+      optional: false
+"@
+    $userData = @"
+#cloud-config
+hostname: $yamlHostname
+manage_etc_hosts: true
+timezone: $yamlTimezone
+user:
+  name: tecnohead
+  gecos: TecnoHead
+  shell: /bin/bash
+  groups: [audio, video, render, sudo]
+  lock_passwd: false
+chpasswd:
+  expire: false
+  list:
+    - $yamlUserCredential
+ssh_pwauth: true
+runcmd:
+  - [ bash, /boot/firmware/firstrun.sh ]
+"@
+    $metaDataPath = Join-Path $WorkRoot 'meta-data'
+    $networkConfigPath = Join-Path $WorkRoot 'network-config'
+    $userDataPath = Join-Path $WorkRoot 'user-data'
+    [IO.File]::WriteAllText($metaDataPath, $metaData.TrimStart(), [Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText($networkConfigPath, $networkConfig.TrimStart(), [Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText($userDataPath, $userData.TrimStart(), [Text.UTF8Encoding]::new($false))
+
     $bundleRoot = Join-Path $WorkRoot 'tecnohead'
     if (Test-Path -LiteralPath $bundleRoot) { Remove-Item -LiteralPath $bundleRoot -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $bundleRoot, (Join-Path $bundleRoot 'systemd') | Out-Null
@@ -146,7 +223,18 @@ with tarfile.open(archive, "w:gz") as output:
     } | ConvertTo-Json -Depth 3
     [IO.File]::WriteAllText((Join-Path $ArtifactRoot 'tecnohead-audio-lavabo-manifest.json'), $manifest, [Text.UTF8Encoding]::new($false))
 
-    python (Join-Path $ScriptRoot 'tools\inject_boot_partition.py') $BaseImg $templatePath $bundleArchive (Join-Path $WorkRoot 'boot-injection.json')
+    $bootFiles = [ordered]@{
+        files = @(
+            [ordered]@{ path = 'firstrun.sh'; source = $templatePath },
+            [ordered]@{ path = 'tecnohea.tgz'; source = $bundleArchive },
+            [ordered]@{ path = 'meta-data'; source = $metaDataPath },
+            [ordered]@{ path = 'network-config'; source = $networkConfigPath },
+            [ordered]@{ path = 'user-data'; source = $userDataPath }
+        )
+    } | ConvertTo-Json -Depth 4
+    $bootFilesPath = Join-Path $WorkRoot 'boot-files.json'
+    [IO.File]::WriteAllText($bootFilesPath, $bootFiles, [Text.UTF8Encoding]::new($false))
+    python (Join-Path $ScriptRoot 'tools\inject_boot_partition.py') $BaseImg $bootFilesPath (Join-Path $WorkRoot 'boot-injection.json')
     $injection = Get-Content -Raw -LiteralPath (Join-Path $WorkRoot 'boot-injection.json') | ConvertFrom-Json
     if (!$injection.success) { throw "injeção na partição boot falhou: $($injection.error)" }
 
@@ -171,5 +259,7 @@ with source.open("rb") as input_file, lzma.open(destination, "wb", preset=6) as 
 }
 finally {
     $passwordPlain = $null
+    $userPasswordPlain = $null
     Remove-Variable passwordPlain -ErrorAction SilentlyContinue
+    Remove-Variable userPasswordPlain -ErrorAction SilentlyContinue
 }

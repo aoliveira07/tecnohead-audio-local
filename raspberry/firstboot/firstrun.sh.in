@@ -67,6 +67,22 @@ network={
     ssid="$WIFI_SSID"
     psk="$WIFI_PASSWORD"
 }
+
+prepare_wifi() {
+  # Raspberry Pi 3B+ and newer keep WLAN blocked until the regulatory
+  # country is known.  This must happen before NetworkManager tries to
+  # activate the profile, otherwise first boot has no route and the rest of
+  # the installer cannot reach apt or the source repositories.
+  if command -v raspi-config >/dev/null 2>&1; then
+    raspi-config nonint do_wifi_country BR || true
+  fi
+  if command -v rfkill >/dev/null 2>&1; then
+    rfkill unblock wifi || true
+  fi
+  if command -v nmcli >/dev/null 2>&1; then
+    nmcli radio wifi on || true
+  fi
+}
 EOF
   chmod 600 /etc/wpa_supplicant/wpa_supplicant.conf
 }
@@ -140,6 +156,7 @@ configure_p2() {
   fi
 }
 
+prepare_wifi
 set_hostname
 configure_network
 set_timezone
