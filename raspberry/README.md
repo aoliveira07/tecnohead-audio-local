@@ -18,6 +18,8 @@ O artefato final é uma imagem de cartão SD (.img.xz), não uma ISO de CD. O sc
 
 O Raspberry Pi OS Trixie atual usa cloud-init no primeiro boot. O build grava meta-data, network-config e user-data na partição boot, portanto o cartão pode ser gravado e ligado sem passar pelo assistente interativo: a Wi-Fi, o país regulatório, o IP estático e a instalação do player são aplicados automaticamente. O usuário local é tecnohead; se -UserPassword não for informado, a senha de console é a mesma senha Wi-Fi fornecida ao build, para manter a instalação sem interação. Altere-a depois com passwd.
 
+O instalador também instala e habilita OpenSSH para diagnóstico na LAN. A porta 22 não é exposta pela Internet; restrinja-a no roteador/firewall se a rede tiver outros usuários.
+
 O build-image.ps1 recebe as senhas somente por parâmetros locais e escreve os segredos dentro do artefato ignorado em raspberry/artifacts/. Eles não aparecem no código, nos logs de build, nos testes nem no GitHub.
 
 ## Preparação local
