@@ -67,6 +67,9 @@ network={
     ssid="$WIFI_SSID"
     psk="$WIFI_PASSWORD"
 }
+EOF
+  chmod 600 /etc/wpa_supplicant/wpa_supplicant.conf
+}
 
 prepare_wifi() {
   # Raspberry Pi 3B+ and newer keep WLAN blocked until the regulatory
@@ -83,9 +86,6 @@ prepare_wifi() {
     nmcli radio wifi on || true
   fi
 }
-EOF
-  chmod 600 /etc/wpa_supplicant/wpa_supplicant.conf
-}
 
 set_timezone() {
   ln -sf "/usr/share/zoneinfo/$TIMEZONE_VALUE" /etc/localtime
@@ -98,10 +98,11 @@ apt_install() {
   apt-get update
   apt-get install -y --no-install-recommends \
     alsa-utils avahi-daemon build-essential ca-certificates curl ffmpeg \
+    libavcodec-dev libavfilter-dev libavformat-dev libavutil-dev \
     git jq libasound2-dev libavahi-client-dev libconfig-dev libpopt-dev \
-    libplist-dev libpulse-dev libsndfile1-dev libsoxr-dev libssl-dev \
+    libgcrypt-dev libplist-dev libplist-utils libpulse-dev libsodium-dev libsndfile1-dev libsoxr-dev libssl-dev \
     libtool libtool-bin mpv network-manager openssh-server pkg-config python3 python3-minimal tzdata \
-    autoconf automake
+    autoconf automake xxd
 }
 
 build_nqptp() {
@@ -119,7 +120,7 @@ build_shairport() {
   git clone --depth 1 --branch 5.6.3 https://github.com/mikebrady/shairport-sync.git /usr/src/shairport-sync
   cd /usr/src/shairport-sync
   autoreconf -fi
-  ./configure --prefix=/usr/local --sysconfdir=/etc --with-airplay-2 --with-alsa --with-avahi --with-openssl --with-soxr --with-pipe --with-metadata
+  ./configure --prefix=/usr/local --sysconfdir=/etc --with-airplay-2 --with-alsa --with-avahi --with-ssl=openssl --with-soxr --with-pipe --with-metadata
   make -j"$(nproc)"
   make install
   ldconfig
@@ -152,7 +153,11 @@ configure_p2() {
     raspi-config nonint do_audio 1 || true
   fi
   if command -v amixer >/dev/null 2>&1; then
-    amixer cset numid=3 1 || true
+    if amixer -c 0 scontrols 2>/dev/null | grep -q "'PCM'"; then
+      amixer -c 0 sset PCM unmute || true
+    else
+      amixer cset numid=3 1 || true
+    fi
   fi
 }
 
