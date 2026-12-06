@@ -1,0 +1,8 @@
+[Unit]
+Description=TecnoHead — watchdog de conectividade com o servidor
+After=network-online.target tecnohead-audio-player.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/tecnohead-watchdog.sh

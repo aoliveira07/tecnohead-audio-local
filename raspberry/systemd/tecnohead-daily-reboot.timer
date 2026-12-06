@@ -1,0 +1,10 @@
+[Unit]
+Description=TecnoHead — reboot diário às 03:00
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+AccuracySec=30s
+Unit=tecnohead-daily-reboot.service
+
+[Install]
+WantedBy=timers.target

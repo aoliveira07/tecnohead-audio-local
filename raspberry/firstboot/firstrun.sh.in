@@ -135,10 +135,15 @@ install_agent() {
   chmod 600 /etc/tecnohead-audio-player/config.json
   install -m 0755 "$BUNDLE_ROOT/systemd/tecnohead-airplay-begin" /usr/local/sbin/tecnohead-airplay-begin
   install -m 0755 "$BUNDLE_ROOT/systemd/tecnohead-airplay-end" /usr/local/sbin/tecnohead-airplay-end
+  install -m 0755 "$BUNDLE_ROOT/systemd/tecnohead-watchdog.sh" /usr/local/sbin/tecnohead-watchdog.sh
   sed "s/@DISPLAY_NAME@/$DISPLAY_NAME/g" "$BUNDLE_ROOT/systemd/shairport-sync.conf.in" > /etc/tecnohead-audio-player/shairport-sync.conf
   install -m 0644 "$BUNDLE_ROOT/systemd/tecnohead-audio-player.service" /etc/systemd/system/tecnohead-audio-player.service
   install -m 0644 "$BUNDLE_ROOT/systemd/tecnohead-shairport.service" /etc/systemd/system/tecnohead-shairport.service
   install -m 0644 "$BUNDLE_ROOT/systemd/nqptp.service" /etc/systemd/system/nqptp.service
+  install -m 0644 "$BUNDLE_ROOT/systemd/tecnohead-watchdog.service" /etc/systemd/system/tecnohead-watchdog.service
+  install -m 0644 "$BUNDLE_ROOT/systemd/tecnohead-watchdog.timer" /etc/systemd/system/tecnohead-watchdog.timer
+  install -m 0644 "$BUNDLE_ROOT/systemd/tecnohead-daily-reboot.service" /etc/systemd/system/tecnohead-daily-reboot.service
+  install -m 0644 "$BUNDLE_ROOT/systemd/tecnohead-daily-reboot.timer" /etc/systemd/system/tecnohead-daily-reboot.timer
   id -u tecnohead >/dev/null 2>&1 || useradd --system --home-dir /var/lib/tecnohead-audio-player --create-home --shell /usr/sbin/nologin tecnohead
   usermod -a -G audio,video,render tecnohead || true
   id -u shairport-sync >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin shairport-sync
@@ -179,6 +184,8 @@ systemctl enable --now ssh.service
 systemctl enable --now nqptp.service
 systemctl enable --now tecnohead-audio-player.service
 systemctl enable --now tecnohead-shairport.service
+systemctl enable --now tecnohead-watchdog.timer
+systemctl enable --now tecnohead-daily-reboot.timer
 
 touch /var/lib/tecnohead-audio-player/firstboot-complete
 chmod 600 /var/lib/tecnohead-audio-player/firstboot-complete

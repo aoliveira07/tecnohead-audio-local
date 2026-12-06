@@ -20,6 +20,8 @@ O Raspberry Pi OS Trixie atual usa cloud-init no primeiro boot. O build grava me
 
 O instalador também instala e habilita OpenSSH para diagnóstico na LAN. A porta 22 não é exposta pela Internet; restrinja-a no roteador/firewall se a rede tiver outros usuários.
 
+O Raspberry usa o watchdog de hardware já fornecido pelo systemd e instala um watchdog de conectividade separado. Quando a URL do servidor/playlist estiver configurada, ele testa essa URL a cada cinco minutos; somente após seis falhas consecutivas (aproximadamente 30 minutos) solicita reboot, com intervalo mínimo de seis horas entre reboots automáticos. Se a URL ainda estiver vazia, nenhuma reinicialização é provocada por conectividade. Um timer independente reinicia o equipamento diariamente às 03:00 em `America/Sao_Paulo`.
+
 O build-image.ps1 recebe as senhas somente por parâmetros locais e escreve os segredos dentro do artefato ignorado em raspberry/artifacts/. Eles não aparecem no código, nos logs de build, nos testes nem no GitHub.
 
 ## Preparação local

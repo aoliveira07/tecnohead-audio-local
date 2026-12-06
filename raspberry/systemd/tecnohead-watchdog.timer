@@ -1,0 +1,11 @@
+[Unit]
+Description=TecnoHead — verificação periódica de conectividade
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+AccuracySec=30s
+Unit=tecnohead-watchdog.service
+
+[Install]
+WantedBy=timers.target
